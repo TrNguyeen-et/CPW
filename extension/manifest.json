@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "CPW Scanner — Định Giá Bền Vững",
+  "version": "0.1.0",
+  "description": "Quét từ khóa chất lượng trên đánh giá thực tế và tính Cost-Per-Wear ngay trên Shopee, TikTok Shop, Lazada.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "https://*.shopee.vn/*",
+    "https://*.lazada.vn/*",
+    "https://*.tiktok.com/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CPW Scanner — Định Giá Bền Vững"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.shopee.vn/*",
+        "https://*.lazada.vn/*",
+        "https://*.tiktok.com/*"
+      ],
+      "js": ["contentScript.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

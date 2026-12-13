@@ -40,9 +40,6 @@ import type {
 } from '../types/cpw';
 
 interface ScannerViewProps {
-  isLoggedIn: boolean;
-  guestScansLeft: number;
-  onConsumeGuestScan: () => boolean;
   onSaveDecision: (report: SavedReport) => void;
   onAddToCompare: (report: SavedReport) => void;
 }
@@ -54,9 +51,6 @@ const SOURCE_LABELS: Record<AlternativeSource, { text: string; cls: string }> = 
 };
 
 export const ScannerView: React.FC<ScannerViewProps> = ({
-  isLoggedIn,
-  guestScansLeft,
-  onConsumeGuestScan,
   onSaveDecision,
   onAddToCompare,
 }) => {
@@ -218,13 +212,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   };
 
   const handleScanUrl = () => {
-    if (!isLoggedIn && guestScansLeft <= 0) {
-      setStatusMessage(
-        'Bạn đã dùng hết lượt quét thử của Khách hôm nay. Hãy bấm nút "Khách (0)" ở góc trên để chuyển sang chế độ Sinh viên.'
-      );
-      return;
-    }
-
     const detected = detectPlatformFromUrl(urlInput);
     if (!detected.valid) {
       setStatusMessage(detected.message);
@@ -237,7 +224,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       (p) => p.url.toLowerCase() === urlInput.trim().toLowerCase()
     );
     if (matchedSample) {
-      onConsumeGuestScan();
       selectProduct(matchedSample);
       setStatusMessage(`${detected.message} • Đã tải dữ liệu mẫu từ cache 24h.`);
       return;
@@ -257,10 +243,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   };
 
   const handleRunManualFallback = () => {
-    if (!isLoggedIn && guestScansLeft <= 0) {
-      setStatusMessage('Bạn đã dùng hết lượt quét thử của Khách.');
-      return;
-    }
     if (!manualPrice.trim() || Number(manualPrice) <= 0) {
       setStatusMessage('Vui lòng nhập Giá sản phẩm thực tế (VD: 75000) để tính đúng Cost-Per-Wear.');
       return;
@@ -292,7 +274,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       })),
     };
 
-    onConsumeGuestScan();
     selectProduct(customProduct);
     setFallbackOpen(false);
     setStatusMessage('Đã phân tích từ dữ liệu đánh giá bạn tự dán (chế độ dự phòng FR-02).');

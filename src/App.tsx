@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Clock, Copy, Download, Link2, Puzzle, Scale, UserCheck, User, X } from 'lucide-react';
+import { BookOpen, Clock, Copy, Download, Link2, Puzzle, Scale, X } from 'lucide-react';
 import { ScannerView } from './components/ScannerView';
 import { CartBudgetView } from './components/CartBudgetView';
 import { CompareView } from './components/CompareView';
@@ -16,8 +16,6 @@ const BUDGET_KEY = 'cpw_scanner_budget_v1';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('scan');
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [guestScansLeft, setGuestScansLeft] = useState(5);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [deviceTab, setDeviceTab] = useState<DeviceGuide>('desktop');
   const [copiedExtUrl, setCopiedExtUrl] = useState(false);
@@ -58,13 +56,6 @@ export const App: React.FC = () => {
       // ignore
     }
   }, [monthlyBudget]);
-
-  const handleConsumeGuestScan = (): boolean => {
-    if (isLoggedIn) return true;
-    if (guestScansLeft <= 0) return false;
-    setGuestScansLeft((n) => n - 1);
-    return true;
-  };
 
   const handleSaveDecision = (report: SavedReport) => {
     setReports((prev) => [report, ...prev]);
@@ -116,22 +107,6 @@ export const App: React.FC = () => {
             <h1 className="brand-title">CPW Scanner</h1>
             <p className="brand-subtitle">“Định Giá Bền Vững” • Mua sắm có trách nhiệm</p>
           </div>
-          <button
-            type="button"
-            className="auth-pill"
-            onClick={() => setIsLoggedIn((v) => !v)}
-            title="Chuyển đổi chế độ Khách / Sinh viên (UC01, FR-13)"
-          >
-            {isLoggedIn ? (
-              <>
-                <UserCheck size={15} /> Sinh viên
-              </>
-            ) : (
-              <>
-                <User size={15} /> Khách ({guestScansLeft})
-              </>
-            )}
-          </button>
         </div>
       </header>
 
@@ -168,9 +143,6 @@ export const App: React.FC = () => {
 
         {activeTab === 'scan' && (
           <ScannerView
-            isLoggedIn={isLoggedIn}
-            guestScansLeft={guestScansLeft}
-            onConsumeGuestScan={handleConsumeGuestScan}
             onSaveDecision={handleSaveDecision}
             onAddToCompare={handleAddToCompare}
           />

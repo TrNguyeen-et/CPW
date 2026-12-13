@@ -99,10 +99,28 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     setStatusMessage(null);
   };
 
+  const extractTitleFromUrl = (rawUrl: string): string => {
+    try {
+      const parsed = new URL(rawUrl.trim().startsWith('http') ? rawUrl.trim() : `https://${rawUrl.trim()}`);
+      const slug = decodeURIComponent(parsed.pathname)
+        .replace(/^\/+/, '')
+        .replace(/-i\.\d+\.\d+.*$/, '')
+        .replace(/\.html.*$/, '')
+        .replace(/[-_]+/g, ' ')
+        .trim();
+      if (slug && slug.length >= 4 && !slug.startsWith('product')) {
+        return slug.slice(0, 100);
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  };
+
   const handleScanUrl = () => {
     if (!isLoggedIn && guestScansLeft <= 0) {
       setStatusMessage(
-        'Bạn đã dùng hết lượt quét thử của Khách hôm nay. Hãy đăng nhập nhanh (Google/Zalo demo) ở góc trên để quét không giới hạn.'
+        'Bạn đã dùng hết lượt quét thử của Khách hôm nay. Hãy bấm nút "Khách (0)" ở góc trên để chuyển sang chế độ Sinh viên.'
       );
       return;
     }
@@ -114,16 +132,26 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       return;
     }
 
-    onConsumeGuestScan();
-
-    // Tìm trong dữ liệu mẫu/cache 24h hoặc tạo bản phân tích mô phỏng theo sàn
+    // Chỉ tải cache mẫu khi KHỚP CHÍNH XÁC link demo, tuyệt đối không trả về sản phẩm giả khác
     const matchedSample = SAMPLE_PRODUCTS.find(
-      (p) => p.url.toLowerCase() === urlInput.trim().toLowerCase() || p.platform === detected.platform
+      (p) => p.url.toLowerCase() === urlInput.trim().toLowerCase()
     );
     if (matchedSample) {
+      onConsumeGuestScan();
       selectProduct(matchedSample);
-      setStatusMessage(`${detected.message} • Đã tải báo cáo từ cache 24h.`);
+      setStatusMessage(`${detected.message} • Đã tải dữ liệu mẫu từ cache 24h.`);
+      return;
     }
+
+    const inferredTitle = extractTitleFromUrl(urlInput);
+    if (inferredTitle) {
+      setManualTitle(inferredTitle);
+    }
+    setManualReviewsText('');
+    setFallbackOpen(true);
+    setStatusMessage(
+      `${detected.message}. Vì trình duyệt chặn web tự đọc ngầm dữ liệu từ link sàn, hãy mở trang sản phẩm này bằng Extension CPW Scanner (nút Cài đặt ở trên) hoặc dán giá & đánh giá thật vào khung bên dưới.`
+    );
   };
 
   const handleRunManualFallback = () => {

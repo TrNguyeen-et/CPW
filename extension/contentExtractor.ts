@@ -24,7 +24,9 @@ export function extractProductFromActivePage(): ExtractedPageData {
   else if (host.includes('tiktok.com')) platform = 'tiktok';
 
   const parseVndNumber = (text: string): number => {
-    const digits = text.replace(/[^\d]/g, '');
+    const firstMatch = text.match(/(\d[\d.,]*)/);
+    if (!firstMatch) return 0;
+    const digits = firstMatch[1].replace(/[^\d]/g, '');
     return digits ? Number(digits) : 0;
   };
 

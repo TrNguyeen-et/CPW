@@ -644,12 +644,12 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
             className="btn btn-secondary btn-sm"
             onClick={() => setShowAiKeyInput((v) => !v)}
           >
-            <KeyRound size={14} /> {aiApiKey ? 'Đổi Key' : 'Cài API Key'}
+            <KeyRound size={14} /> {aiApiKey ? 'Đang dùng Key riêng' : 'Key riêng (tùy chọn)'}
           </button>
         </div>
         <p className="muted" style={{ margin: '6px 0 10px' }}>
-          AI Agent (Gemini) xem xét tên sản phẩm, giá, đánh giá để ước tính độ bền thực tế, tính
-          lại số lần dùng hợp lý và đề xuất từ khóa tìm thay thế tốt hơn.
+          AI Agent (Gemini) tự động dùng Key chung của hệ thống trên Vercel để phân tích độ bền,
+          ước tính số lần dùng và đề xuất từ khóa tìm thay thế.
         </p>
 
         {showAiKeyInput && (

@@ -84,8 +84,40 @@ export async function runCpwAiAgent(params: {
 }): Promise<AIAgentResult> {
   const { apiKey, productTitle, price, totalReviews, reviews } = params;
 
+  // Nếu người dùng không nhập key riêng -> gọi endpoint chung /api/analyze trên Vercel
   if (!apiKey.trim()) {
-    throw new Error('Vui lòng nhập Gemini API Key (miễn phí tại aistudio.google.com) để chạy AI Agent.');
+    const serverRes = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        productTitle,
+        price,
+        totalReviews,
+        reviews: reviews.slice(0, 30).map((r) => ({ text: r.text })),
+      }),
+    });
+
+    const serverJson = (await serverRes.json().catch(() => ({}))) as Partial<AIAgentResult> & {
+      error?: string;
+    };
+
+    if (!serverRes.ok) {
+      throw new Error(
+        serverJson.error ||
+          'Chưa kết nối được AI Server (/api/analyze). Hãy kiểm tra GEMINI_API_KEY trên Vercel hoặc nhập Key riêng.'
+      );
+    }
+
+    return {
+      durabilityAssessment: serverJson.durabilityAssessment || 'Chưa có nhận định từ AI.',
+      detectedIssues: Array.isArray(serverJson.detectedIssues) ? serverJson.detectedIssues : [],
+      shippingSeparatedNote:
+        serverJson.shippingSeparatedNote || 'Không ghi nhận vấn đề giao hàng nổi bật.',
+      suggestedWears: Math.max(1, Number(serverJson.suggestedWears) || 30),
+      wearReason: serverJson.wearReason || 'Ước tính dựa trên loại sản phẩm và mức giá.',
+      recommendation: serverJson.recommendation || 'Nên cân nhắc thêm và so sánh trên các sàn khác.',
+      alternativeSearchQuery: serverJson.alternativeSearchQuery || productTitle,
+    };
   }
 
   const reviewLines =

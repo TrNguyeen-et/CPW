@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -80,6 +80,51 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
+
+  // Tự động nhận dữ liệu thật đẩy sang từ Chrome Extension (#import=...)
+  useEffect(() => {
+    try {
+      const hash = window.location.hash;
+      if (!hash.startsWith('#import=')) return;
+      const b64 = hash.slice('#import='.length);
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const jsonStr = new TextDecoder().decode(bytes);
+      const imported = JSON.parse(jsonStr) as Partial<ScannedProduct>;
+      if (!imported.title) return;
+
+      const cat: ProductCategory = imported.category || 'khac';
+      const price = imported.price && imported.price > 0 ? imported.price : 100000;
+      const fullProduct: ScannedProduct = {
+        id: `ext-import-${Date.now()}`,
+        url: imported.url || '',
+        platform: imported.platform || 'manual',
+        title: imported.title,
+        shopName: imported.shopName || 'Đọc trực tiếp từ Extension',
+        price,
+        category: cat,
+        totalReviews: imported.totalReviews ?? (imported.reviews?.length || 0),
+        lowStarCount: imported.reviews?.length || 0,
+        reviews: imported.reviews || [],
+        cachedAt: new Date().toISOString(),
+      };
+
+      setActiveProduct(fullProduct);
+      setUrlInput(fullProduct.url);
+      const defaults = CATEGORY_DEFAULTS[cat];
+      setCpwInput({
+        price,
+        laundryAndRepairFee: defaults.defaultLaundryFee,
+        resaleValue: defaults.defaultResaleValue,
+        expectedWears: defaults.defaultWears,
+      });
+      setStatusMessage(
+        `Đã nhận dữ liệu thật từ Extension (${fullProduct.reviews.length} đánh giá đọc từ trang ${fullProduct.platform.toUpperCase()}). Bạn có thể bấm "Chạy AI Agent" ngay bên dưới!`
+      );
+      window.history.replaceState(null, '', window.location.pathname);
+    } catch {
+      // ignore invalid import hash
+    }
+  }, []);
 
   // AI Agent state (Web App)
   const [aiApiKey, setAiApiKey] = useState<string>(() => {
@@ -332,29 +377,13 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <div className="muted" style={{ fontSize: '0.82rem', marginBottom: 6 }}>
-            Dùng thử nhanh với mẫu có sẵn:
-          </div>
-          <div className="pill-row">
-            {SAMPLE_PRODUCTS.map((sample) => (
-              <button
-                key={sample.id}
-                type="button"
-                className={`sample-pill ${activeProduct.id === sample.id ? 'active' : ''}`}
-                onClick={() => selectProduct(sample)}
-              >
-                {sample.platform.toUpperCase()} • {formatVND(sample.price)}
-                {sample.totalReviews < 20 ? ' (Mẫu < 20)' : ''}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="sample-pill"
-              onClick={() => setFallbackOpen((v) => !v)}
-            >
-              {fallbackOpen ? 'Đóng chế độ dự phòng' : '+ Dán đánh giá thủ công (FR-02)'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="sample-pill"
+            onClick={() => setFallbackOpen((v) => !v)}
+          >
+            {fallbackOpen ? 'Đóng chế độ nhập thủ công' : '+ Nhập thông tin & dán đánh giá (FR-02)'}
+          </button>
         </div>
 
         {fallbackOpen && (

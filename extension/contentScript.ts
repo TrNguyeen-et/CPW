@@ -3,6 +3,45 @@ import type { ScannedProduct } from '../src/types/cpw';
 import { extractProductFromActivePage } from './contentExtractor';
 
 const WIDGET_ID = 'cpw-scanner-floating-root';
+const DEFAULT_WEB_APP_URL = 'https://cpw-scanner.vercel.app';
+
+function encodeImportPayload(product: ScannedProduct): string {
+  const payload = JSON.stringify({
+    url: product.url,
+    platform: product.platform,
+    title: product.title,
+    shopName: product.shopName,
+    price: product.price,
+    category: 'khac',
+    totalReviews: product.totalReviews,
+    reviews: product.reviews.slice(0, 40),
+  });
+  const bytes = new TextEncoder().encode(payload);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary);
+}
+
+function scrollToReviewsSection() {
+  const selectors = [
+    '.product-ratings',
+    '.shopee-product-rating',
+    '#module_product_review',
+    '[data-e2e="review-list"]',
+    '[class*="rating"]',
+  ];
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return true;
+    }
+  }
+  window.scrollBy({ top: Math.round(window.innerHeight * 1.4), behavior: 'smooth' });
+  return false;
+}
 
 function mountFloatingWidget() {
   if (document.getElementById(WIDGET_ID)) return;
@@ -34,14 +73,14 @@ function mountFloatingWidget() {
       gap: 8px;
     }
     .cpw-panel {
-      width: 340px;
-      max-height: 480px;
+      width: 355px;
+      max-height: 520px;
       overflow-y: auto;
       background: #ffffff;
       color: #14221e;
       border: 1px solid #d4e0dc;
       border-radius: 14px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
       padding: 14px;
       font-size: 14px;
       line-height: 1.45;
@@ -83,6 +122,17 @@ function mountFloatingWidget() {
       color: #ffffff;
       border: none;
       border-radius: 8px;
+      padding: 9px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .cpw-btn-sec {
+      width: 100%;
+      background: #eef5f2;
+      color: #0b342b;
+      border: 1px solid #b7d7cc;
+      border-radius: 8px;
       padding: 8px 12px;
       font-weight: 600;
       cursor: pointer;
@@ -99,7 +149,7 @@ function mountFloatingWidget() {
   fab.className = 'cpw-fab';
   fab.textContent = 'CPW Scanner';
 
-  let expectedWears = 25;
+  let expectedWears = 30;
 
   const renderPanel = () => {
     const data = extractProductFromActivePage();
@@ -108,9 +158,9 @@ function mountFloatingWidget() {
       url: data.url,
       platform: data.platform,
       title: data.title,
-      shopName: data.platform.toUpperCase(),
-      price: data.price > 0 ? data.price : 150000,
-      category: 'ao_thun',
+      shopName: `Trang ${data.platform.toUpperCase()}`,
+      price: data.price > 0 ? data.price : 100000,
+      category: 'khac',
       totalReviews: data.totalReviews,
       lowStarCount: data.reviews.length,
       reviews: data.reviews,
@@ -120,20 +170,23 @@ function mountFloatingWidget() {
     const analysis = analyzeProductReviews(product);
     const cpw = calculateCPW({
       price: product.price,
-      laundryAndRepairFee: 15000,
+      laundryAndRepairFee: 0,
       resaleValue: 0,
       expectedWears,
     });
 
     panel.innerHTML = `
       <div class="cpw-header">
-        <span class="cpw-title">CPW Scanner — Định Giá Bền Vững</span>
+        <span class="cpw-title">CPW Scanner — Quét tự động</span>
         <button class="cpw-close" id="cpw-close-btn">✕</button>
       </div>
-      <div style="font-weight: 600; margin-bottom: 6px;">${product.title.slice(0, 75)}</div>
+      <div style="font-weight: 700; margin-bottom: 4px;">${product.title.slice(0, 80)}</div>
+      <div style="font-size: 12px; color: #4b5e58; margin-bottom: 8px;">
+        Giá: <strong>${data.price > 0 ? formatVND(data.price) : 'Chưa rõ'}</strong> • Đã đọc: <strong>${data.reviews.length}</strong> bình luận / N = <strong>${data.totalReviews}</strong>
+      </div>
       <div class="cpw-box">
-        <div><strong>CPW ước tính:</strong> ${formatVND(cpw)} / lần mặc (${expectedWears} lần)</div>
-        <input id="cpw-wear-range" type="range" min="1" max="100" value="${expectedWears}" style="width:100%; margin-top:6px;" />
+        <div><strong>CPW ước tính:</strong> ${formatVND(cpw)} / lần dùng (${expectedWears} lần)</div>
+        <input id="cpw-wear-range" type="range" min="1" max="120" value="${expectedWears}" style="width:100%; margin-top:6px;" />
       </div>
       <div class="cpw-box" style="background: ${analysis.conclusionHidden ? '#fef3c7' : '#eef5f2'};">
         ${analysis.neutralSummary}
@@ -146,18 +199,33 @@ function mountFloatingWidget() {
                   `<div class="cpw-stat"><span>${s.label}</span><strong>${s.count}/${s.totalReviews} (${s.percentage}%)</strong></div>`
               )
               .join('')
-          : '<div style="color:#4b5e58; font-size:13px;">Cuộn xuống phần Đánh giá (lọc 1–2 sao) rồi bấm Quét lại để đọc thêm bình luận.</div>'
+          : ''
       }
-      <button class="cpw-btn" id="cpw-rescan-btn">Quét lại trang hiện tại</button>
+      ${
+        data.reviews.length === 0
+          ? '<button class="cpw-btn-sec" id="cpw-scroll-btn">Cuộn xuống phần Đánh giá để đọc thêm</button>'
+          : ''
+      }
+      <button class="cpw-btn-sec" id="cpw-rescan-btn">Quét lại trang hiện tại</button>
+      <button class="cpw-btn" id="cpw-open-web-btn">Mở trên Web App (AI Agent + So sánh)</button>
     `;
 
     panel.querySelector('#cpw-close-btn')?.addEventListener('click', () => {
       panel.style.display = 'none';
     });
+    panel.querySelector('#cpw-scroll-btn')?.addEventListener('click', () => {
+      scrollToReviewsSection();
+      setTimeout(renderPanel, 900);
+    });
     panel.querySelector('#cpw-rescan-btn')?.addEventListener('click', renderPanel);
     panel.querySelector('#cpw-wear-range')?.addEventListener('input', (e) => {
       expectedWears = Number((e.target as HTMLInputElement).value);
       renderPanel();
+    });
+    panel.querySelector('#cpw-open-web-btn')?.addEventListener('click', () => {
+      const encoded = encodeImportPayload(product);
+      const targetUrl = `${DEFAULT_WEB_APP_URL}/#import=${encoded}`;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
     });
   };
 

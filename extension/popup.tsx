@@ -17,12 +17,14 @@ import type { ProductCategory, ScannedProduct } from '../src/types/cpw';
 import { extractProductFromActivePage, type ExtractedPageData } from './contentExtractor';
 import { analyzeReviewsWithGemini, type AIReviewSummary } from './aiReviewer';
 
+const DEFAULT_WEB_APP_URL = 'https://cpw-scanner.vercel.app';
+
 const PopupApp: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [scanNote, setScanNote] = useState<string>('');
-  const [category, setCategory] = useState<ProductCategory>('ao_thun');
-  const [expectedWears, setExpectedWears] = useState(CATEGORY_DEFAULTS.ao_thun.defaultWears);
-  const [manualPrice, setManualPrice] = useState(150000);
+  const [category, setCategory] = useState<ProductCategory>('khac');
+  const [expectedWears, setExpectedWears] = useState(CATEGORY_DEFAULTS.khac.defaultWears);
+  const [manualPrice, setManualPrice] = useState(100000);
 
   // AI Integration state
   const [apiKey, setApiKey] = useState('');
@@ -108,6 +110,30 @@ const PopupApp: React.FC = () => {
     }
   };
 
+  const handleOpenInWebApp = () => {
+    const payload = JSON.stringify({
+      url: product.url,
+      platform: product.platform,
+      title: product.title,
+      shopName: product.shopName,
+      price: manualPrice,
+      category,
+      totalReviews: product.totalReviews,
+      reviews: product.reviews.slice(0, 40),
+    });
+    const bytes = new TextEncoder().encode(payload);
+    let binary = '';
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    const targetUrl = `${DEFAULT_WEB_APP_URL}/#import=${btoa(binary)}`;
+    if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
+      void chrome.tabs.create({ url: targetUrl });
+    } else {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const handleRunAiAnalysis = async () => {
     setAiLoading(true);
     setAiError(null);
@@ -177,10 +203,18 @@ const PopupApp: React.FC = () => {
           </div>
           <h2 style={{ fontSize: '0.96rem', margin: '6px 0' }}>{product.title}</h2>
           {scanNote && (
-            <div className="notice-box notice-info" style={{ padding: 8, fontSize: '0.82rem' }}>
+            <div className="notice-box notice-info" style={{ padding: 8, fontSize: '0.82rem', marginBottom: 8 }}>
               <span>{scanNote}</span>
             </div>
           )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ width: '100%' }}
+            onClick={handleOpenInWebApp}
+          >
+            <ExternalLink size={14} /> Đẩy dữ liệu sang Web App (1 chạm)
+          </button>
         </section>
 
         <section className="card" style={{ padding: 12 }}>

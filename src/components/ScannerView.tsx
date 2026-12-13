@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   Calculator,
   CheckCircle2,
   Clock,
   ExternalLink,
   Info,
+  KeyRound,
   Link2,
+  Search,
   Share2,
   ShieldCheck,
   Sparkles,
@@ -17,6 +20,11 @@ import {
   detectPlatformFromUrl,
   formatVND,
 } from '../engine/analyzer';
+import {
+  buildCrossPlatformSearchLinks,
+  runCpwAiAgent,
+  type AIAgentResult,
+} from '../engine/aiAgent';
 import {
   ALTERNATIVE_PRODUCTS,
   CATEGORY_DEFAULTS,
@@ -58,12 +66,10 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
 
   // Chế độ dự phòng FR-02: tự dán đánh giá
   const [manualTitle, setManualTitle] = useState('');
-  const [manualPrice, setManualPrice] = useState('150000');
-  const [manualTotalReviews, setManualTotalReviews] = useState('120');
-  const [manualCategory, setManualCategory] = useState<ProductCategory>('ao_thun');
-  const [manualReviewsText, setManualReviewsText] = useState(
-    'Vải hơi mong wa mặc đi học\nGiặt 2 lần bị xu long ở cổ áo\nGiao cham 5 ngày mới tới'
-  );
+  const [manualPrice, setManualPrice] = useState('');
+  const [manualTotalReviews, setManualTotalReviews] = useState('');
+  const [manualCategory, setManualCategory] = useState<ProductCategory>('khac');
+  const [manualReviewsText, setManualReviewsText] = useState('');
 
   const [cpwInput, setCpwInput] = useState<CPWInput>({
     price: SAMPLE_PRODUCTS[0].price,
@@ -75,15 +81,34 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
 
+  // AI Agent state (Web App)
+  const [aiApiKey, setAiApiKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem('cpw_gemini_key') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [showAiKeyInput, setShowAiKeyInput] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState<AIAgentResult | null>(null);
+
   const urlCheck = useMemo(() => detectPlatformFromUrl(urlInput), [urlInput]);
   const analysis = useMemo(() => analyzeProductReviews(activeProduct), [activeProduct]);
   const cpwValue = useMemo(() => calculateCPW(cpwInput), [cpwInput]);
 
+  const crossPlatformLinks = useMemo(() => {
+    const query = aiResult?.alternativeSearchQuery || activeProduct.title;
+    return buildCrossPlatformSearchLinks(query, activeProduct.platform);
+  }, [aiResult?.alternativeSearchQuery, activeProduct.title, activeProduct.platform]);
+
   const alternatives = useMemo(() => {
+    if (activeProduct.category === 'khac') return [];
     const byCategory = ALTERNATIVE_PRODUCTS.filter(
       (item) => item.category === activeProduct.category
     );
-    return (byCategory.length > 0 ? byCategory : ALTERNATIVE_PRODUCTS).slice(0, 3);
+    return byCategory.slice(0, 3);
   }, [activeProduct.category]);
 
   const selectProduct = (product: ScannedProduct) => {
@@ -97,6 +122,36 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       expectedWears: defaults.defaultWears,
     });
     setStatusMessage(null);
+    setAiResult(null);
+    setAiError(null);
+  };
+
+  const handleSaveAiKey = (val: string) => {
+    setAiApiKey(val);
+    try {
+      localStorage.setItem('cpw_gemini_key', val);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRunAiAgent = async () => {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const result = await runCpwAiAgent({
+        apiKey: aiApiKey,
+        productTitle: activeProduct.title,
+        price: cpwInput.price,
+        totalReviews: activeProduct.totalReviews,
+        reviews: activeProduct.reviews,
+      });
+      setAiResult(result);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Không thể gọi AI Agent.');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const extractTitleFromUrl = (rawUrl: string): string => {
@@ -147,6 +202,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     if (inferredTitle) {
       setManualTitle(inferredTitle);
     }
+    setManualPrice('');
+    setManualTotalReviews('');
     setManualReviewsText('');
     setFallbackOpen(true);
     setStatusMessage(
@@ -159,12 +216,16 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       setStatusMessage('Bạn đã dùng hết lượt quét thử của Khách.');
       return;
     }
+    if (!manualPrice.trim() || Number(manualPrice) <= 0) {
+      setStatusMessage('Vui lòng nhập Giá sản phẩm thực tế (VD: 75000) để tính đúng Cost-Per-Wear.');
+      return;
+    }
     const lines = manualReviewsText
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean);
     const total = Math.max(lines.length, Number(manualTotalReviews) || lines.length);
-    const price = Math.max(1000, Number(manualPrice) || 100000);
+    const price = Number(manualPrice);
 
     const customProduct: ScannedProduct = {
       id: `manual-${Date.now()}`,
@@ -309,47 +370,72 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
               gap: 8,
             }}
           >
-            <strong>Chế độ dự phòng (FR-02): Tự dán đánh giá</strong>
-            <input
-              className="text-input"
-              placeholder="Tên sản phẩm"
-              value={manualTitle}
-              onChange={(e) => setManualTitle(e.target.value)}
-            />
-            <div className="grid-2">
+            <strong>Chế độ dự phòng (FR-02): Tự nhập thông tin & dán đánh giá</strong>
+            <div>
+              <label className="muted" style={{ fontSize: '0.82rem' }}>
+                Tên sản phẩm
+              </label>
               <input
-                type="number"
                 className="text-input"
-                placeholder="Giá (VND)"
-                value={manualPrice}
-                onChange={(e) => setManualPrice(e.target.value)}
-              />
-              <input
-                type="number"
-                className="text-input"
-                placeholder="Tổng số đánh giá (N)"
-                value={manualTotalReviews}
-                onChange={(e) => setManualTotalReviews(e.target.value)}
+                placeholder="VD: Máy là tóc Keemeiii KM332 / Áo thun..."
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
               />
             </div>
-            <select
-              className="select-input"
-              value={manualCategory}
-              onChange={(e) => setManualCategory(e.target.value as ProductCategory)}
-            >
-              {Object.values(CATEGORY_DEFAULTS).map((cat) => (
-                <option key={cat.category} value={cat.category}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
-            <textarea
-              rows={3}
-              className="textarea-input"
-              value={manualReviewsText}
-              onChange={(e) => setManualReviewsText(e.target.value)}
-              placeholder="Mỗi dòng 1 đánh giá (hỗ trợ tiếng Việt không dấu, teencode)..."
-            />
+            <div className="grid-2">
+              <div>
+                <label className="muted" style={{ fontSize: '0.82rem' }}>
+                  Giá sản phẩm (VNĐ)
+                </label>
+                <input
+                  type="number"
+                  className="text-input"
+                  placeholder="75000"
+                  value={manualPrice}
+                  onChange={(e) => setManualPrice(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="muted" style={{ fontSize: '0.82rem' }}>
+                  Tổng số đánh giá (N)
+                </label>
+                <input
+                  type="number"
+                  className="text-input"
+                  placeholder="VD: 2 hoặc 120"
+                  value={manualTotalReviews}
+                  onChange={(e) => setManualTotalReviews(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="muted" style={{ fontSize: '0.82rem' }}>
+                Nhóm sản phẩm (để gợi ý số lần dùng & thay thế phù hợp)
+              </label>
+              <select
+                className="select-input"
+                value={manualCategory}
+                onChange={(e) => setManualCategory(e.target.value as ProductCategory)}
+              >
+                {Object.values(CATEGORY_DEFAULTS).map((cat) => (
+                  <option key={cat.category} value={cat.category}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="muted" style={{ fontSize: '0.82rem' }}>
+                Đánh giá 1–2 sao copy từ sàn (mỗi dòng 1 đánh giá)
+              </label>
+              <textarea
+                rows={3}
+                className="textarea-input"
+                value={manualReviewsText}
+                onChange={(e) => setManualReviewsText(e.target.value)}
+                placeholder="Dán các bình luận từ Shopee/TikTok/Lazada vào đây (hỗ trợ không dấu, teencode)..."
+              />
+            </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={handleRunManualFallback}>
               Phân tích dữ liệu tự dán
             </button>
@@ -547,48 +633,193 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
         </div>
       </section>
 
-      {/* Bước 6: Gợi ý thay thế minh bạch */}
+      {/* AI Agent đánh giá & ước tính CPW */}
       <section className="card">
-        <h2 className="card-title">
-          <Sparkles size={20} /> Bước 6: Phương án thay thế (Local brand / 2Hand)
-        </h2>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Gợi ý chất liệu ổn định hơn tại TP.HCM. Mọi phương án đều ghi rõ nguồn theo quy tắc BR4.
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <h2 className="card-title" style={{ margin: 0 }}>
+            <Bot size={20} /> AI Agent phân tích & gợi ý
+          </h2>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setShowAiKeyInput((v) => !v)}
+          >
+            <KeyRound size={14} /> {aiApiKey ? 'Đổi Key' : 'Cài API Key'}
+          </button>
+        </div>
+        <p className="muted" style={{ margin: '6px 0 10px' }}>
+          AI Agent (Gemini) xem xét tên sản phẩm, giá, đánh giá để ước tính độ bền thực tế, tính
+          lại số lần dùng hợp lý và đề xuất từ khóa tìm thay thế tốt hơn.
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {alternatives.map((alt) => {
-            const altCpw = Math.round(alt.price / Math.max(1, alt.estimatedWears));
-            const badge = SOURCE_LABELS[alt.source];
-            return (
-              <div key={alt.id} className="alt-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <strong>{alt.name}</strong>
-                  <span className={`badge ${badge.cls}`}>{badge.text}</span>
-                </div>
-                <div className="muted" style={{ fontSize: '0.86rem' }}>
-                  {alt.brand} ({alt.location}) • Giá: <strong>{formatVND(alt.price)}</strong> •
-                  CPW ~ <strong>{formatVND(altCpw)}/lần</strong> ({alt.estimatedWears} lần)
-                </div>
-                <div style={{ fontSize: '0.9rem' }}>{alt.materialNote}</div>
-                <div className="muted" style={{ fontSize: '0.8rem' }}>
-                  Điều kiện ảnh (FR-18): {alt.imageConditionNote}
-                </div>
-                <div>
-                  <a
-                    href={alt.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-secondary btn-sm"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    Xem sản phẩm <ExternalLink size={14} />
-                  </a>
-                </div>
+        {showAiKeyInput && (
+          <div style={{ marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <input
+              type="password"
+              className="text-input"
+              placeholder="Dán Gemini API Key (AIza...) — lưu cục bộ trên máy bạn"
+              value={aiApiKey}
+              onChange={(e) => handleSaveAiKey(e.target.value)}
+            />
+            <span className="muted" style={{ fontSize: '0.8rem' }}>
+              Lấy API Key miễn phí tại Google AI Studio (aistudio.google.com).
+            </span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: '100%' }}
+          disabled={aiLoading}
+          onClick={() => void handleRunAiAgent()}
+        >
+          <Bot size={18} /> {aiLoading ? 'AI Agent đang phân tích...' : 'Chạy AI Agent đánh giá sản phẩm này'}
+        </button>
+
+        {aiError && (
+          <div className="notice-box notice-warn" style={{ marginTop: 10 }}>
+            <span>{aiError}</span>
+          </div>
+        )}
+
+        {aiResult && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: 12,
+              borderRadius: 10,
+              background: 'var(--surface-soft)',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <div>
+              <strong>Nhận định độ bền (BR5):</strong> {aiResult.durabilityAssessment}
+            </div>
+            {aiResult.detectedIssues.length > 0 && (
+              <div className="pill-row">
+                {aiResult.detectedIssues.map((iss, i) => (
+                  <span key={i} className="badge badge-amber">
+                    {iss}
+                  </span>
+                ))}
               </div>
-            );
-          })}
+            )}
+            <div className="muted" style={{ fontSize: '0.86rem' }}>
+              <strong>Giao hàng/CSKH (tách riêng):</strong> {aiResult.shippingSeparatedNote}
+            </div>
+            <div>
+              <strong>Khuyến nghị:</strong> {aiResult.recommendation}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                paddingTop: 6,
+                borderTop: '1px dashed var(--border)',
+              }}
+            >
+              <span>
+                AI ước tính: <strong>{aiResult.suggestedWears} lần dùng</strong> (
+                {formatVND(
+                  calculateCPW({
+                    ...cpwInput,
+                    expectedWears: aiResult.suggestedWears,
+                  })
+                )}
+                /lần)
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() =>
+                  setCpwInput((prev) => ({ ...prev, expectedWears: aiResult.suggestedWears }))
+                }
+              >
+                Áp dụng vào CPW
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Bước 6: Gợi ý thay thế từ các sàn TMĐT khác & Local brand */}
+      <section className="card">
+        <h2 className="card-title">
+          <Sparkles size={20} /> Bước 6: Tìm thay thế trên các sàn khác
+        </h2>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Tự động tạo liên kết đối chiếu giá, đánh giá 1–2 sao và hàng chính hãng cho{' '}
+          <strong>“{aiResult?.alternativeSearchQuery || activeProduct.title.slice(0, 45)}”</strong>{' '}
+          trên các sàn TMĐT khác:
+        </p>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: alternatives.length > 0 ? 14 : 0 }}>
+          {crossPlatformLinks.map((link) => (
+            <div key={link.platform} className="alt-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                <strong>{link.label}</strong>
+                <span className="badge badge-green">{link.platform}</span>
+              </div>
+              <div className="muted" style={{ fontSize: '0.84rem' }}>
+                {link.note}
+              </div>
+              <div>
+                <a
+                  href={link.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Search size={14} /> Tìm trên {link.platform} <ExternalLink size={14} />
+                </a>
+              </div>
+            </div>
+          ))}
         </div>
+
+        {alternatives.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <strong>Gợi ý Local Brand / Secondhand TP.HCM (BR4):</strong>
+            {alternatives.map((alt) => {
+              const altCpw = Math.round(alt.price / Math.max(1, alt.estimatedWears));
+              const badge = SOURCE_LABELS[alt.source];
+              return (
+                <div key={alt.id} className="alt-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <strong>{alt.name}</strong>
+                    <span className={`badge ${badge.cls}`}>{badge.text}</span>
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.86rem' }}>
+                    {alt.brand} ({alt.location}) • Giá: <strong>{formatVND(alt.price)}</strong> •
+                    CPW ~ <strong>{formatVND(altCpw)}/lần</strong> ({alt.estimatedWears} lần)
+                  </div>
+                  <div style={{ fontSize: '0.9rem' }}>{alt.materialNote}</div>
+                  <div className="muted" style={{ fontSize: '0.8rem' }}>
+                    Điều kiện ảnh (FR-18): {alt.imageConditionNote}
+                  </div>
+                  <div>
+                    <a
+                      href={alt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-secondary btn-sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      Xem sản phẩm <ExternalLink size={14} />
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Bước 7-8: Ra quyết định & Chia sẻ */}

@@ -5,7 +5,8 @@ export type ProductCategory =
   | 'quan_jean'
   | 'ao_khoac'
   | 'giay_sneaker'
-  | 'tui_xach';
+  | 'tui_xach'
+  | 'khac';
 
 export type ReviewGroup = 'quality' | 'shipping' | 'service' | 'other';
 

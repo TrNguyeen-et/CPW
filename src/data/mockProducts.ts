@@ -46,6 +46,14 @@ export const CATEGORY_DEFAULTS: Record<ProductCategory, CategoryDefault> = {
     defaultResaleValue: 30000,
     wearHint: 'Balo/túi đeo chéo đựng laptop nên ưu tiên đường may quai đeo và khóa kéo.',
   },
+  khac: {
+    category: 'khac',
+    label: 'Khác (Đồ gia dụng / Phụ kiện / Tự nhập)',
+    defaultWears: 50,
+    defaultLaundryFee: 0,
+    defaultResaleValue: 0,
+    wearHint: 'Tính theo số lần sử dụng thực tế (Cost-Per-Use) trước khi hỏng hoặc thay mới.',
+  },
 };
 
 export const SAMPLE_PRODUCTS: ScannedProduct[] = [

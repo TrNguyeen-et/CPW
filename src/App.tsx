@@ -7,6 +7,9 @@ import { HistoryMethodView } from './components/HistoryMethodView';
 import type { SavedReport } from './types/cpw';
 
 type TabKey = 'scan' | 'cart' | 'compare' | 'history';
+type DeviceGuide = 'desktop' | 'ios_ipad' | 'android';
+
+const MOBILE_BOOKMARKLET = `javascript:(function(){var t=document.body.innerText||'';var k=['mong','xu long','gian','phai mau','sai phom','dut chi','rach'];var n=t.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/đ/g,'d');var f=k.map(function(w){var m=n.match(new RegExp(w,'g'));return m?w+': '+m.length:null;}).filter(Boolean);alert('CPW Scanner (Trang đang mở)\\n'+document.title.slice(0,60)+'\\n\\nTừ khóa phát hiện:\\n'+(f.length?f.join('\\n'):'Chưa thấy từ khóa lỗi trên màn hình. Hãy cuộn xuống phần Đánh giá 1-2 sao rồi bấm lại!'));})();`;
 
 const STORAGE_KEY = 'cpw_scanner_reports_v1';
 const BUDGET_KEY = 'cpw_scanner_budget_v1';
@@ -16,7 +19,9 @@ export const App: React.FC = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [guestScansLeft, setGuestScansLeft] = useState(5);
   const [showInstallModal, setShowInstallModal] = useState(false);
+  const [deviceTab, setDeviceTab] = useState<DeviceGuide>('desktop');
   const [copiedExtUrl, setCopiedExtUrl] = useState(false);
+  const [copiedBookmarklet, setCopiedBookmarklet] = useState(false);
 
   const [reports, setReports] = useState<SavedReport[]>(() => {
     try {
@@ -145,10 +150,10 @@ export const App: React.FC = () => {
         >
           <div>
             <strong style={{ color: 'var(--primary-dark)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Puzzle size={17} /> Tiện ích Chrome / Edge
+              <Puzzle size={17} /> Cài trên Máy tính, iPad & Điện thoại
             </strong>
             <div className="muted" style={{ fontSize: '0.84rem' }}>
-              Hiện nút CPW Scanner ngay trên trang Shopee, Lazada, TikTok Shop.
+              Extension cho PC/Android & PWA Mini-App + Bookmarklet cho iPad/iPhone.
             </div>
           </div>
           <button
@@ -157,7 +162,7 @@ export const App: React.FC = () => {
             style={{ whiteSpace: 'nowrap' }}
             onClick={() => setShowInstallModal(true)}
           >
-            <Download size={15} /> Cài Extension
+            <Download size={15} /> Cài đặt
           </button>
         </section>
 
@@ -258,51 +263,143 @@ export const App: React.FC = () => {
               <X size={16} />
             </button>
             <h2 className="card-title" style={{ paddingRight: 36 }}>
-              <Puzzle size={20} /> Cài đặt CPW Scanner Extension
+              <Puzzle size={20} /> Cài đặt CPW Scanner đa thiết bị
             </h2>
-            <p className="muted" style={{ marginTop: 4 }}>
-              Vì chính sách bảo mật của Chrome/Edge, trình duyệt không cho phép trang web tự cài
-              tiện ích âm thầm nếu chưa đưa lên Chrome Web Store. Bạn có thể cài trong 30 giây:
-            </p>
 
-            <a
-              href="/cpw-scanner-extension.zip"
-              download="cpw-scanner-extension.zip"
-              className="btn btn-primary"
-              style={{ width: '100%', textDecoration: 'none', marginBottom: 12 }}
-            >
-              <Download size={18} /> 1. Tải gói Extension (.zip)
-            </a>
+            <div className="pill-row" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className={`sample-pill ${deviceTab === 'desktop' ? 'active' : ''}`}
+                onClick={() => setDeviceTab('desktop')}
+              >
+                Máy tính (PC/Mac)
+              </button>
+              <button
+                type="button"
+                className={`sample-pill ${deviceTab === 'ios_ipad' ? 'active' : ''}`}
+                onClick={() => setDeviceTab('ios_ipad')}
+              >
+                iPad & iPhone
+              </button>
+              <button
+                type="button"
+                className={`sample-pill ${deviceTab === 'android' ? 'active' : ''}`}
+                onClick={() => setDeviceTab('android')}
+              >
+                Android
+              </button>
+            </div>
 
-            <ol style={{ paddingLeft: 18, margin: 0, display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.92rem' }}>
-              <li>Giải nén file <code>cpw-scanner-extension.zip</code> vừa tải.</li>
-              <li>
-                Mở tab mới và vào{' '}
-                <code>chrome://extensions</code>{' '}
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ padding: '2px 7px', fontSize: '0.78rem' }}
-                  onClick={() => {
-                    void navigator.clipboard?.writeText('chrome://extensions');
-                    setCopiedExtUrl(true);
-                    setTimeout(() => setCopiedExtUrl(false), 2000);
+            {deviceTab === 'desktop' && (
+              <>
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Cài Extension cho Chrome / Edge / Cốc Cốc để hiện nút <strong>CPW Scanner</strong>{' '}
+                  ngay trên trang Shopee, Lazada, TikTok Shop:
+                </p>
+                <a
+                  href="/cpw-scanner-extension.zip"
+                  download="cpw-scanner-extension.zip"
+                  className="btn btn-primary"
+                  style={{ width: '100%', textDecoration: 'none', marginBottom: 12 }}
+                >
+                  <Download size={18} /> 1. Tải gói Extension (.zip)
+                </a>
+                <ol
+                  style={{
+                    paddingLeft: 18,
+                    margin: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    fontSize: '0.92rem',
                   }}
                 >
-                  <Copy size={12} /> {copiedExtUrl ? 'Đã chép' : 'Chép'}
-                </button>
-              </li>
-              <li>Bật <strong>Developer mode</strong> (góc trên bên phải).</li>
-              <li>Bấm <strong>Load unpacked</strong> và chọn thư mục vừa giải nén.</li>
-            </ol>
+                  <li>Giải nén file <code>cpw-scanner-extension.zip</code> vừa tải.</li>
+                  <li>
+                    Mở tab mới và vào <code>chrome://extensions</code>{' '}
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '2px 7px', fontSize: '0.78rem' }}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText('chrome://extensions');
+                        setCopiedExtUrl(true);
+                        setTimeout(() => setCopiedExtUrl(false), 2000);
+                      }}
+                    >
+                      <Copy size={12} /> {copiedExtUrl ? 'Đã chép' : 'Chép'}
+                    </button>
+                  </li>
+                  <li>Bật <strong>Developer mode</strong> (góc trên bên phải).</li>
+                  <li>Bấm <strong>Load unpacked</strong> và chọn thư mục vừa giải nén.</li>
+                </ol>
+              </>
+            )}
 
-            <div className="notice-box notice-info" style={{ marginTop: 12, fontSize: '0.86rem' }}>
-              <span>
-                Sau khi cài xong, mỗi khi bạn vào trang sản phẩm <strong>Shopee</strong>,{' '}
-                <strong>Lazada</strong> hoặc <strong>TikTok Shop</strong>, nút nổi{' '}
-                <strong>CPW Scanner</strong> sẽ tự động xuất hiện ở góc phải màn hình!
-              </span>
-            </div>
+            {deviceTab === 'ios_ipad' && (
+              <>
+                <p className="muted" style={{ marginTop: 0 }}>
+                  iPad/iPhone không cho nạp Extension từ file <code>.zip</code> nếu chưa lên App
+                  Store. Bạn dùng kết hợp 2 cách sau trên Safari:
+                </p>
+                <div className="notice-box notice-info" style={{ marginBottom: 10, fontSize: '0.88rem' }}>
+                  <span>
+                    <strong>Cách 1 — Web App bổ trợ (PWA):</strong> Bấm nút{' '}
+                    <strong>Chia sẻ (Share)</strong> trên Safari → chọn{' '}
+                    <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> để mở CPW Scanner
+                    như app độc lập.
+                  </span>
+                </div>
+                <div className="notice-box notice-info" style={{ fontSize: '0.88rem', flexDirection: 'column' }}>
+                  <span>
+                    <strong>Cách 2 — Bookmarklet quét nhanh trên Safari:</strong> Sao chép đoạn mã
+                    dưới đây và lưu vào một Dấu trang (Bookmark) bất kỳ. Khi xem hàng trên
+                    Shopee/Lazada bằng Safari, chỉ cần chạm vào Dấu trang đó để quét từ khóa ngay!
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(MOBILE_BOOKMARKLET);
+                      setCopiedBookmarklet(true);
+                      setTimeout(() => setCopiedBookmarklet(false), 2500);
+                    }}
+                  >
+                    <Copy size={14} /> {copiedBookmarklet ? 'Đã sao chép Bookmarklet!' : 'Sao chép mã Bookmarklet Safari'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {deviceTab === 'android' && (
+              <>
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Trên Android bạn có cả 2 lựa chọn:
+                </p>
+                <div className="notice-box notice-info" style={{ marginBottom: 10, fontSize: '0.88rem' }}>
+                  <span>
+                    <strong>Cách 1 — PWA Mini-App (Chrome):</strong> Mở menu ⋮ của Chrome →{' '}
+                    <strong>Thêm vào Màn hình chính / Cài đặt ứng dụng</strong>.
+                  </span>
+                </div>
+                <div className="notice-box notice-info" style={{ marginBottom: 10, fontSize: '0.88rem' }}>
+                  <span>
+                    <strong>Cách 2 — Cài Extension trực tiếp:</strong> Nếu dùng{' '}
+                    <strong>Kiwi Browser</strong> hoặc <strong>Mises Browser</strong>, bạn tải file{' '}
+                    <code>.zip</code> bên dưới rồi vào mục Extensions → bật Developer mode →{' '}
+                    <strong>+ (from .zip/.crx)</strong> để chạy y hệt máy tính!
+                  </span>
+                </div>
+                <a
+                  href="/cpw-scanner-extension.zip"
+                  download="cpw-scanner-extension.zip"
+                  className="btn btn-primary btn-sm"
+                  style={{ width: '100%', textDecoration: 'none' }}
+                >
+                  <Download size={16} /> Tải Extension (.zip) cho Kiwi / Mises
+                </a>
+              </>
+            )}
           </div>
         </div>
       )}

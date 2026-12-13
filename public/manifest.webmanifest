@@ -1,0 +1,10 @@
+{
+  "name": "CPW Scanner — Định Giá Bền Vững",
+  "short_name": "CPW Scanner",
+  "description": "Kiểm tra độ bền đánh giá 1-2 sao và tính Cost-Per-Wear cho sinh viên TP.HCM.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#114b3e",
+  "lang": "vi"
+}

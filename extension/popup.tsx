@@ -257,7 +257,7 @@ const PopupApp: React.FC = () => {
               style={{ fontSize: '0.78rem', padding: '4px 8px' }}
               onClick={() => setShowAiSettings((v) => !v)}
             >
-              <KeyRound size={13} /> {apiKey ? 'Đổi API Key' : 'Cài API Key'}
+              <KeyRound size={13} /> {apiKey ? 'Đang dùng Key riêng' : 'Key riêng (tùy chọn)'}
             </button>
           </div>
 

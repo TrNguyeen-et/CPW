@@ -8,6 +8,7 @@
     "https://*.shopee.vn/*",
     "https://*.lazada.vn/*",
     "https://*.tiktok.com/*",
+    "https://*.vercel.app/*",
     "https://generativelanguage.googleapis.com/*"
   ],
   "action": {

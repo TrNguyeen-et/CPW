@@ -8,9 +8,11 @@ export interface AIReviewSummary {
   wearReason: string;
 }
 
+const VERCEL_AI_ENDPOINT = 'https://cpw-scanner.vercel.app/api/analyze';
+
 /**
- * Gọi Gemini API (gemini-2.5-flash) để đọc và tóm tắt đánh giá thật từ trang đang mở,
- * tuân thủ câu chữ trung tính (BR5) và tách lỗi giao hàng khỏi chất lượng (BR3).
+ * Gọi Gemini API qua endpoint chung trên Vercel (mặc định) hoặc qua API Key riêng.
+ * Tuân thủ câu chữ trung tính (BR5) và tách lỗi giao hàng khỏi chất lượng (BR3).
  */
 export async function analyzeReviewsWithGemini(params: {
   apiKey: string;
@@ -21,11 +23,37 @@ export async function analyzeReviewsWithGemini(params: {
 }): Promise<AIReviewSummary> {
   const { apiKey, productTitle, price, totalReviews, reviews } = params;
 
+  // Nếu không nhập Key riêng -> dùng chung Key đã gắn trên Vercel
   if (!apiKey.trim()) {
-    throw new Error('Vui lòng nhập Gemini API Key trước khi phân tích bằng AI.');
-  }
-  if (reviews.length === 0) {
-    throw new Error('Chưa có đánh giá nào được đọc từ trang để gửi cho AI.');
+    const serverRes = await fetch(VERCEL_AI_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        productTitle,
+        price,
+        totalReviews,
+        reviews: reviews.slice(0, 30).map((r) => ({ text: r.text })),
+      }),
+    });
+    const json = (await serverRes.json().catch(() => ({}))) as {
+      durabilityAssessment?: string;
+      detectedIssues?: string[];
+      shippingSeparatedNote?: string;
+      suggestedWears?: number;
+      wearReason?: string;
+      error?: string;
+    };
+    if (!serverRes.ok) {
+      throw new Error(json.error || 'Không thể kết nối AI Server trên Vercel.');
+    }
+    return {
+      qualitySummary: json.durabilityAssessment || 'Chưa có tóm tắt từ AI.',
+      detectedIssues: Array.isArray(json.detectedIssues) ? json.detectedIssues : [],
+      shippingSeparatedNote:
+        json.shippingSeparatedNote || 'Không ghi nhận vấn đề giao hàng nổi bật.',
+      suggestedWears: Math.max(1, Number(json.suggestedWears) || 30),
+      wearReason: json.wearReason || 'Ước tính từ AI Server.',
+    };
   }
 
   const sampleTexts = reviews

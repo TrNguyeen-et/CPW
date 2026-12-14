@@ -7,7 +7,6 @@ import {
   Clock,
   ExternalLink,
   Info,
-  KeyRound,
   Link2,
   Search,
   Share2,
@@ -25,12 +24,8 @@ import {
   runCpwAiAgent,
   type AIAgentResult,
 } from '../engine/aiAgent';
-import {
-  ALTERNATIVE_PRODUCTS,
-  CATEGORY_DEFAULTS,
-} from '../data/mockProducts';
+import { CATEGORY_DEFAULTS } from '../data/mockProducts';
 import type {
-  AlternativeSource,
   CPWInput,
   DecisionType,
   ProductCategory,
@@ -42,12 +37,6 @@ interface ScannerViewProps {
   onSaveDecision: (report: SavedReport) => void;
   onAddToCompare: (report: SavedReport) => void;
 }
-
-const SOURCE_LABELS: Record<AlternativeSource, { text: string; cls: string }> = {
-  curated: { text: 'Tự chọn độc lập', cls: 'badge-green' },
-  affiliate: { text: 'Affiliate (có hoa hồng)', cls: 'badge-amber' },
-  sponsored: { text: 'Đối tác tài trợ', cls: 'badge-amber' },
-};
 
 export const ScannerView: React.FC<ScannerViewProps> = ({
   onSaveDecision,
@@ -119,15 +108,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     }
   }, []);
 
-  // AI Agent state (Web App)
-  const [aiApiKey, setAiApiKey] = useState<string>(() => {
-    try {
-      return localStorage.getItem('cpw_gemini_key') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [showAiKeyInput, setShowAiKeyInput] = useState(false);
+  // AI Agent state (dùng chung GEMINI_API_KEY trên Vercel /api/analyze)
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<AIAgentResult | null>(null);
@@ -145,14 +126,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     return buildCrossPlatformSearchLinks(query, activeProduct.platform);
   }, [aiResult?.alternativeSearchQuery, activeProduct]);
 
-  const alternatives = useMemo(() => {
-    if (!activeProduct || activeProduct.category === 'khac') return [];
-    const byCategory = ALTERNATIVE_PRODUCTS.filter(
-      (item) => item.category === activeProduct.category
-    );
-    return byCategory.slice(0, 3);
-  }, [activeProduct]);
-
   const selectProduct = (product: ScannedProduct) => {
     setActiveProduct(product);
     setUrlInput(product.url);
@@ -168,22 +141,12 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     setAiError(null);
   };
 
-  const handleSaveAiKey = (val: string) => {
-    setAiApiKey(val);
-    try {
-      localStorage.setItem('cpw_gemini_key', val);
-    } catch {
-      // ignore
-    }
-  };
-
   const handleRunAiAgent = async () => {
     if (!activeProduct) return;
     setAiLoading(true);
     setAiError(null);
     try {
       const result = await runCpwAiAgent({
-        apiKey: aiApiKey,
         productTitle: activeProduct.title,
         price: cpwInput.price,
         totalReviews: activeProduct.totalReviews,
@@ -660,37 +623,13 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
 
       {/* AI Agent đánh giá & ước tính CPW */}
       <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h2 className="card-title" style={{ margin: 0 }}>
-            <Bot size={20} /> AI Agent phân tích & gợi ý
-          </h2>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setShowAiKeyInput((v) => !v)}
-          >
-            <KeyRound size={14} /> {aiApiKey ? 'Đang dùng Key riêng' : 'Key riêng (tùy chọn)'}
-          </button>
-        </div>
-        <p className="muted" style={{ margin: '6px 0 10px' }}>
-          AI Agent (Gemini) tự động dùng Key chung của hệ thống trên Vercel để phân tích độ bền,
-          ước tính số lần dùng và đề xuất từ khóa tìm thay thế.
+        <h2 className="card-title">
+          <Bot size={20} /> AI Agent phân tích &amp; gợi ý thay thế
+        </h2>
+        <p className="muted" style={{ margin: '0 0 10px' }}>
+          Gemini AI tự động dùng Key chung của hệ thống để đánh giá độ bền, ước tính số lần dùng
+          và đề xuất các lựa chọn thay thế có giá trị tốt hơn.
         </p>
-
-        {showAiKeyInput && (
-          <div style={{ marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <input
-              type="password"
-              className="text-input"
-              placeholder="Dán Gemini API Key (AIza...) — lưu cục bộ trên máy bạn"
-              value={aiApiKey}
-              onChange={(e) => handleSaveAiKey(e.target.value)}
-            />
-            <span className="muted" style={{ fontSize: '0.8rem' }}>
-              Lấy API Key miễn phí tại Google AI Studio (aistudio.google.com).
-            </span>
-          </div>
-        )}
 
         <button
           type="button"
@@ -699,7 +638,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
           disabled={aiLoading}
           onClick={() => void handleRunAiAgent()}
         >
-          <Bot size={18} /> {aiLoading ? 'AI Agent đang phân tích...' : 'Chạy AI Agent đánh giá sản phẩm này'}
+          <Bot size={18} /> {aiLoading ? 'AI Agent đang phân tích...' : 'Chạy AI Agent đánh giá & tìm thay thế'}
         </button>
 
         {aiError && (
@@ -773,23 +712,69 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
         )}
       </section>
 
-      {/* Bước 6: Gợi ý thay thế từ các sàn TMĐT khác & Local brand */}
+      {/* Bước 6: Gợi ý thay thế từ Gemini AI & Tìm trên các sàn khác */}
       <section className="card">
         <h2 className="card-title">
-          <Sparkles size={20} /> Bước 6: Tìm thay thế trên các sàn khác
+          <Sparkles size={20} /> Bước 6: Phương án thay thế giá trị tốt hơn
         </h2>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Tự động tạo liên kết đối chiếu giá, đánh giá 1–2 sao và hàng chính hãng cho{' '}
-          <strong>“{aiResult?.alternativeSearchQuery || activeProduct.title.slice(0, 45)}”</strong>{' '}
-          trên các sàn TMĐT khác:
-        </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: alternatives.length > 0 ? 14 : 0 }}>
+        {aiResult?.alternatives && aiResult.alternatives.length > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+            <div className="muted" style={{ fontSize: '0.88rem' }}>
+              Đề xuất trực tiếp bởi <strong>Gemini AI</strong> dựa trên sản phẩm đang xem:
+            </div>
+            {aiResult.alternatives.map((alt, idx) => {
+              const altCpw =
+                alt.estimatedPrice > 0
+                  ? Math.round(alt.estimatedPrice / Math.max(1, alt.estimatedWears))
+                  : 0;
+              return (
+                <div key={idx} className="alt-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <strong>{alt.name}</strong>
+                    <span className="badge badge-green">{alt.platform}</span>
+                  </div>
+                  {alt.estimatedPrice > 0 && (
+                    <div className="muted" style={{ fontSize: '0.86rem' }}>
+                      Giá tham khảo: <strong>{formatVND(alt.estimatedPrice)}</strong> • CPW ~{' '}
+                      <strong>{formatVND(altCpw)}/lần</strong> ({alt.estimatedWears} lần)
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.9rem' }}>{alt.evaluation}</div>
+                  <div>
+                    <a
+                      href={alt.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-primary btn-sm"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      <Search size={14} /> Tìm trên {alt.platform} <ExternalLink size={14} />
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="notice-box notice-info" style={{ marginBottom: 12, fontSize: '0.88rem' }}>
+            <span>
+              Bấm nút <strong>“Chạy AI Agent đánh giá &amp; tìm thay thế”</strong> ở trên để Gemini
+              AI đề xuất các lựa chọn thay thế có độ bền và CPW tốt hơn (không dùng dữ liệu mẫu giả).
+            </span>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <strong style={{ fontSize: '0.92rem' }}>
+            Đối chiếu nhanh “{aiResult?.alternativeSearchQuery || activeProduct.title.slice(0, 45)}”
+            trên các sàn khác:
+          </strong>
           {crossPlatformLinks.map((link) => (
             <div key={link.platform} className="alt-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                 <strong>{link.label}</strong>
-                <span className="badge badge-green">{link.platform}</span>
+                <span className="badge badge-gray">{link.platform}</span>
               </div>
               <div className="muted" style={{ fontSize: '0.84rem' }}>
                 {link.note}
@@ -808,43 +793,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
             </div>
           ))}
         </div>
-
-        {alternatives.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <strong>Gợi ý Local Brand / Secondhand TP.HCM (BR4):</strong>
-            {alternatives.map((alt) => {
-              const altCpw = Math.round(alt.price / Math.max(1, alt.estimatedWears));
-              const badge = SOURCE_LABELS[alt.source];
-              return (
-                <div key={alt.id} className="alt-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <strong>{alt.name}</strong>
-                    <span className={`badge ${badge.cls}`}>{badge.text}</span>
-                  </div>
-                  <div className="muted" style={{ fontSize: '0.86rem' }}>
-                    {alt.brand} ({alt.location}) • Giá: <strong>{formatVND(alt.price)}</strong> •
-                    CPW ~ <strong>{formatVND(altCpw)}/lần</strong> ({alt.estimatedWears} lần)
-                  </div>
-                  <div style={{ fontSize: '0.9rem' }}>{alt.materialNote}</div>
-                  <div className="muted" style={{ fontSize: '0.8rem' }}>
-                    Điều kiện ảnh (FR-18): {alt.imageConditionNote}
-                  </div>
-                  <div>
-                    <a
-                      href={alt.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-secondary btn-sm"
-                      style={{ textDecoration: 'none' }}
-                    >
-                      Xem sản phẩm <ExternalLink size={14} />
-                    </a>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </section>
 
       {/* Bước 7-8: Ra quyết định & Chia sẻ */}

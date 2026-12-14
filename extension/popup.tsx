@@ -5,14 +5,13 @@ import {
   Bot,
   Calculator,
   ExternalLink,
-  KeyRound,
   RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import '../src/index.css';
 import { analyzeProductReviews, calculateCPW, formatVND } from '../src/engine/analyzer';
-import { ALTERNATIVE_PRODUCTS, CATEGORY_DEFAULTS } from '../src/data/mockProducts';
+import { CATEGORY_DEFAULTS } from '../src/data/mockProducts';
 import type { ProductCategory, ScannedProduct } from '../src/types/cpw';
 import { extractProductFromActivePage, type ExtractedPageData } from './contentExtractor';
 import { analyzeReviewsWithGemini, type AIReviewSummary } from './aiReviewer';
@@ -26,9 +25,7 @@ const PopupApp: React.FC = () => {
   const [expectedWears, setExpectedWears] = useState(CATEGORY_DEFAULTS.khac.defaultWears);
   const [manualPrice, setManualPrice] = useState(0);
 
-  // AI Integration state
-  const [apiKey, setApiKey] = useState('');
-  const [showAiSettings, setShowAiSettings] = useState(false);
+  // AI Integration state (dùng chung GEMINI_API_KEY trên Vercel)
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<AIReviewSummary | null>(null);
@@ -96,19 +93,7 @@ const PopupApp: React.FC = () => {
 
   useEffect(() => {
     void scanCurrentTab();
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.get(['cpw_gemini_key'], (res: { cpw_gemini_key?: string }) => {
-        if (res.cpw_gemini_key) setApiKey(res.cpw_gemini_key);
-      });
-    }
   }, []);
-
-  const handleSaveApiKey = (val: string) => {
-    setApiKey(val);
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.set({ cpw_gemini_key: val });
-    }
-  };
 
   const handleOpenInWebApp = () => {
     const payload = JSON.stringify({
@@ -139,7 +124,6 @@ const PopupApp: React.FC = () => {
     setAiError(null);
     try {
       const res = await analyzeReviewsWithGemini({
-        apiKey,
         productTitle: product.title,
         price: manualPrice,
         totalReviews: product.totalReviews,
@@ -163,11 +147,6 @@ const PopupApp: React.FC = () => {
         expectedWears,
       }),
     [manualPrice, category, expectedWears]
-  );
-
-  const alternatives = useMemo(
-    () => ALTERNATIVE_PRODUCTS.filter((a) => a.category === category).slice(0, 2),
-    [category]
   );
 
   return (
@@ -247,35 +226,9 @@ const PopupApp: React.FC = () => {
         </section>
 
         <section className="card" style={{ padding: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-            <h3 className="card-title" style={{ fontSize: '0.95rem', margin: 0 }}>
-              <Bot size={16} /> Đánh giá bằng AI (Gemini)
-            </h3>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ fontSize: '0.78rem', padding: '4px 8px' }}
-              onClick={() => setShowAiSettings((v) => !v)}
-            >
-              <KeyRound size={13} /> {apiKey ? 'Đang dùng Key riêng' : 'Key riêng (tùy chọn)'}
-            </button>
-          </div>
-
-          {showAiSettings && (
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <input
-                type="password"
-                className="text-input"
-                style={{ padding: '7px 9px', fontSize: '0.84rem' }}
-                placeholder="Dán Gemini API Key (AIza...)"
-                value={apiKey}
-                onChange={(e) => handleSaveApiKey(e.target.value)}
-              />
-              <span className="muted" style={{ fontSize: '0.76rem' }}>
-                Key được lưu cục bộ trong chrome.storage.local trên máy bạn.
-              </span>
-            </div>
-          )}
+          <h3 className="card-title" style={{ fontSize: '0.95rem', margin: 0 }}>
+            <Bot size={16} /> Đánh giá bằng AI (Gemini)
+          </h3>
 
           <div style={{ marginTop: 8 }}>
             <button
@@ -285,7 +238,7 @@ const PopupApp: React.FC = () => {
               disabled={aiLoading}
               onClick={() => void handleRunAiAnalysis()}
             >
-              <Bot size={15} /> {aiLoading ? 'AI đang đọc đánh giá...' : 'Phân tích sâu bằng AI'}
+              <Bot size={15} /> {aiLoading ? 'AI đang đọc đánh giá...' : 'Phân tích & Tìm thay thế bằng AI'}
             </button>
           </div>
 
@@ -387,32 +340,40 @@ const PopupApp: React.FC = () => {
 
         <section className="card" style={{ padding: 12 }}>
           <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
-            <Sparkles size={16} /> Gợi ý thay thế tại TP.HCM
+            <Sparkles size={16} /> Lựa chọn thay thế từ AI
           </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {alternatives.map((alt) => (
-              <div key={alt.id} className="alt-card" style={{ padding: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: '0.86rem' }}>
-                  <strong>{alt.name}</strong>
-                  <span className="badge badge-green">
-                    {alt.source === 'curated' ? 'Tự chọn' : alt.source}
-                  </span>
+          {!aiResult || aiResult.alternatives.length === 0 ? (
+            <div className="muted" style={{ fontSize: '0.82rem' }}>
+              Bấm nút <strong>Phân tích &amp; Tìm thay thế bằng AI</strong> ở trên để Gemini gợi ý
+              các lựa chọn thay thế có giá trị tốt hơn.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {aiResult.alternatives.map((alt, idx) => (
+                <div key={idx} className="alt-card" style={{ padding: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: '0.86rem' }}>
+                    <strong>{alt.name}</strong>
+                    <span className="badge badge-green">{alt.platform}</span>
+                  </div>
+                  {alt.estimatedPrice > 0 && (
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>
+                      {formatVND(alt.estimatedPrice)} (~
+                      {formatVND(Math.round(alt.estimatedPrice / Math.max(1, alt.estimatedWears)))}/lần)
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.8rem' }}>{alt.evaluation}</div>
+                  <a
+                    href={alt.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 600 }}
+                  >
+                    Tìm trên {alt.platform} <ExternalLink size={12} />
+                  </a>
                 </div>
-                <div className="muted" style={{ fontSize: '0.8rem' }}>
-                  {alt.brand} • {formatVND(alt.price)} (~
-                  {formatVND(Math.round(alt.price / alt.estimatedWears))}/lần)
-                </div>
-                <a
-                  href={alt.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 600 }}
-                >
-                  Xem lựa chọn <ExternalLink size={12} />
-                </a>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

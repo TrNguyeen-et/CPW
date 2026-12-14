@@ -159,7 +159,7 @@ function mountFloatingWidget() {
       platform: data.platform,
       title: data.title,
       shopName: `Trang ${data.platform.toUpperCase()}`,
-      price: data.price > 0 ? data.price : 100000,
+      price: data.price > 0 ? data.price : 0,
       category: 'khac',
       totalReviews: data.totalReviews,
       lowStarCount: data.reviews.length,

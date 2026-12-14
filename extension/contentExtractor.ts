@@ -37,11 +37,12 @@ export function extractProductFromActivePage(): ExtractedPageData {
     document.querySelector('.pdp-mod-product-badge-title');
   const title = titleEl?.textContent?.trim() || document.title || 'Sản phẩm đang xem';
 
-  // 2. Lấy giá niêm yết
+  // 2. Lấy giá niêm yết thật từ trang (kiểm tra selector và ký tự ₫)
   let price = 0;
   const priceSelectors = [
     '.pqTWkA', // Shopee
     '.G27FPf', // Shopee alt
+    '.IZPeGZ', // Shopee 2025/2026
     '.pdp-price_type_normal', // Lazada
     '[class*="price"]',
   ];
@@ -52,6 +53,21 @@ export function extractProductFromActivePage(): ExtractedPageData {
       if (parsed >= 1000 && parsed <= 50000000) {
         price = parsed;
         break;
+      }
+    }
+  }
+
+  // Dự phòng: tìm phần tử hiển thị giá có ký tự ₫ (VD: 75.000₫ hoặc ₫75.000) ở phần trên trang
+  if (price === 0) {
+    const candidates = Array.from(document.querySelectorAll('div, span')).slice(0, 400);
+    for (const node of candidates) {
+      const txt = node.textContent?.trim() || '';
+      if (txt.includes('₫') && txt.length <= 28 && /\d/.test(txt)) {
+        const parsed = parseVndNumber(txt);
+        if (parsed >= 1000 && parsed <= 50000000) {
+          price = parsed;
+          break;
+        }
       }
     }
   }

@@ -28,7 +28,6 @@ import {
 import {
   ALTERNATIVE_PRODUCTS,
   CATEGORY_DEFAULTS,
-  SAMPLE_PRODUCTS,
 } from '../data/mockProducts';
 import type {
   AlternativeSource,
@@ -54,8 +53,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   onSaveDecision,
   onAddToCompare,
 }) => {
-  const [urlInput, setUrlInput] = useState(SAMPLE_PRODUCTS[0].url);
-  const [activeProduct, setActiveProduct] = useState<ScannedProduct>(SAMPLE_PRODUCTS[0]);
+  const [urlInput, setUrlInput] = useState('');
+  const [activeProduct, setActiveProduct] = useState<ScannedProduct | null>(null);
   const [fallbackOpen, setFallbackOpen] = useState(false);
 
   // Chế độ dự phòng FR-02: tự dán đánh giá
@@ -66,10 +65,10 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   const [manualReviewsText, setManualReviewsText] = useState('');
 
   const [cpwInput, setCpwInput] = useState<CPWInput>({
-    price: SAMPLE_PRODUCTS[0].price,
-    laundryAndRepairFee: CATEGORY_DEFAULTS[SAMPLE_PRODUCTS[0].category].defaultLaundryFee,
-    resaleValue: CATEGORY_DEFAULTS[SAMPLE_PRODUCTS[0].category].defaultResaleValue,
-    expectedWears: CATEGORY_DEFAULTS[SAMPLE_PRODUCTS[0].category].defaultWears,
+    price: 0,
+    laundryAndRepairFee: CATEGORY_DEFAULTS.khac.defaultLaundryFee,
+    resaleValue: CATEGORY_DEFAULTS.khac.defaultResaleValue,
+    expectedWears: CATEGORY_DEFAULTS.khac.defaultWears,
   });
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -87,7 +86,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
       if (!imported.title) return;
 
       const cat: ProductCategory = imported.category || 'khac';
-      const price = imported.price && imported.price > 0 ? imported.price : 100000;
+      const price = imported.price && imported.price > 0 ? imported.price : 0;
       const fullProduct: ScannedProduct = {
         id: `ext-import-${Date.now()}`,
         url: imported.url || '',
@@ -134,21 +133,25 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   const [aiResult, setAiResult] = useState<AIAgentResult | null>(null);
 
   const urlCheck = useMemo(() => detectPlatformFromUrl(urlInput), [urlInput]);
-  const analysis = useMemo(() => analyzeProductReviews(activeProduct), [activeProduct]);
+  const analysis = useMemo(
+    () => (activeProduct ? analyzeProductReviews(activeProduct) : null),
+    [activeProduct]
+  );
   const cpwValue = useMemo(() => calculateCPW(cpwInput), [cpwInput]);
 
   const crossPlatformLinks = useMemo(() => {
+    if (!activeProduct) return [];
     const query = aiResult?.alternativeSearchQuery || activeProduct.title;
     return buildCrossPlatformSearchLinks(query, activeProduct.platform);
-  }, [aiResult?.alternativeSearchQuery, activeProduct.title, activeProduct.platform]);
+  }, [aiResult?.alternativeSearchQuery, activeProduct]);
 
   const alternatives = useMemo(() => {
-    if (activeProduct.category === 'khac') return [];
+    if (!activeProduct || activeProduct.category === 'khac') return [];
     const byCategory = ALTERNATIVE_PRODUCTS.filter(
       (item) => item.category === activeProduct.category
     );
     return byCategory.slice(0, 3);
-  }, [activeProduct.category]);
+  }, [activeProduct]);
 
   const selectProduct = (product: ScannedProduct) => {
     setActiveProduct(product);
@@ -175,6 +178,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   };
 
   const handleRunAiAgent = async () => {
+    if (!activeProduct) return;
     setAiLoading(true);
     setAiError(null);
     try {
@@ -216,16 +220,6 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     if (!detected.valid) {
       setStatusMessage(detected.message);
       setFallbackOpen(true);
-      return;
-    }
-
-    // Chỉ tải cache mẫu khi KHỚP CHÍNH XÁC link demo, tuyệt đối không trả về sản phẩm giả khác
-    const matchedSample = SAMPLE_PRODUCTS.find(
-      (p) => p.url.toLowerCase() === urlInput.trim().toLowerCase()
-    );
-    if (matchedSample) {
-      selectProduct(matchedSample);
-      setStatusMessage(`${detected.message} • Đã tải dữ liệu mẫu từ cache 24h.`);
       return;
     }
 
@@ -279,7 +273,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
     setStatusMessage('Đã phân tích từ dữ liệu đánh giá bạn tự dán (chế độ dự phòng FR-02).');
   };
 
-  const buildReport = (decision?: DecisionType): SavedReport => {
+  const buildReport = (decision?: DecisionType): SavedReport | null => {
+    if (!activeProduct || !analysis) return null;
     const now = new Date();
     const remind =
       decision === 'cart_24h'
@@ -299,6 +294,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
 
   const handleDecision = (decision: DecisionType) => {
     const report = buildReport(decision);
+    if (!report) return;
     onSaveDecision(report);
     if (decision === 'cart_24h') {
       setStatusMessage('Đã đưa vào Giỏ 24 giờ! Hệ thống sẽ nhắc bạn cân nhắc lại sau 24 giờ.');
@@ -310,6 +306,7 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
   };
 
   const handleShare = async () => {
+    if (!activeProduct || !analysis) return;
     const text = `[CPW Scanner] ${activeProduct.title}\n• Giá: ${formatVND(
       activeProduct.price
     )} | CPW: ${formatVND(cpwValue)}/lần mặc (${cpwInput.expectedWears} lần)\n• ${
@@ -460,6 +457,24 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
         )}
       </section>
 
+      {!activeProduct || !analysis ? (
+        <section className="card">
+          <div className="notice-box notice-info">
+            <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <strong>Chưa có dữ liệu sản phẩm nào được nạp.</strong>
+              <div className="muted" style={{ marginTop: 4 }}>
+                Để phân tích đúng sản phẩm thật:
+                <br />• Trên máy tính: mở trang Shopee / Lazada / TikTok Shop và bấm nút{' '}
+                <strong>CPW Scanner</strong> (Extension) để tự đọc và đẩy dữ liệu sang đây.
+                <br />• Hoặc dán link / bấm <strong>+ Nhập thông tin &amp; dán đánh giá</strong> ở
+                trên.
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <>
       {/* Bước 3-4: Báo cáo phân tích đánh giá */}
       <section className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -865,7 +880,10 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => onAddToCompare(buildReport())}
+              onClick={() => {
+                const rep = buildReport();
+                if (rep) onAddToCompare(rep);
+              }}
             >
               + Thêm vào So sánh
             </button>
@@ -884,6 +902,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({
           )}
         </div>
       </section>
+        </>
+      )}
     </>
   );
 };

@@ -24,7 +24,7 @@ const PopupApp: React.FC = () => {
   const [scanNote, setScanNote] = useState<string>('');
   const [category, setCategory] = useState<ProductCategory>('khac');
   const [expectedWears, setExpectedWears] = useState(CATEGORY_DEFAULTS.khac.defaultWears);
-  const [manualPrice, setManualPrice] = useState(100000);
+  const [manualPrice, setManualPrice] = useState(0);
 
   // AI Integration state
   const [apiKey, setApiKey] = useState('');
@@ -69,7 +69,7 @@ const PopupApp: React.FC = () => {
         return;
       }
 
-      const detectedPrice = data.price > 0 ? data.price : 150000;
+      const detectedPrice = data.price > 0 ? data.price : 0;
       setManualPrice(detectedPrice);
       setProduct({
         id: `ext-${Date.now()}`,

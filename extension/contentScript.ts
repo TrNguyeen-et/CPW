@@ -43,6 +43,27 @@ function scrollToReviewsSection() {
   return false;
 }
 
+function clickLowStarFilter(): boolean {
+  const filterSelectors = [
+    '.product-rating-overview__filter',
+    '[class*="rating-overview__filter"]',
+    '[class*="filter"] button',
+    'button, div[role="button"], span[role="button"]',
+  ];
+  for (const sel of filterSelectors) {
+    const nodes = Array.from(document.querySelectorAll(sel));
+    const target = nodes.find((node) => {
+      const txt = (node.textContent || '').trim().toLowerCase();
+      return /^(1\s*sao|1\s*star|2\s*sao|2\s*star)/i.test(txt);
+    });
+    if (target instanceof HTMLElement) {
+      target.click();
+      return true;
+    }
+  }
+  return false;
+}
+
 function mountFloatingWidget() {
   if (document.getElementById(WIDGET_ID)) return;
 
@@ -201,11 +222,7 @@ function mountFloatingWidget() {
               .join('')
           : ''
       }
-      ${
-        data.reviews.length === 0
-          ? '<button class="cpw-btn-sec" id="cpw-scroll-btn">Cuộn xuống phần Đánh giá để đọc thêm</button>'
-          : ''
-      }
+      <button class="cpw-btn-sec" id="cpw-lowstar-btn">Tự lọc 1–2 sao &amp; Quét</button>
       <button class="cpw-btn-sec" id="cpw-rescan-btn">Quét lại trang hiện tại</button>
       <button class="cpw-btn" id="cpw-open-web-btn">Mở trên Web App (AI Agent + So sánh)</button>
     `;
@@ -213,9 +230,12 @@ function mountFloatingWidget() {
     panel.querySelector('#cpw-close-btn')?.addEventListener('click', () => {
       panel.style.display = 'none';
     });
-    panel.querySelector('#cpw-scroll-btn')?.addEventListener('click', () => {
+    panel.querySelector('#cpw-lowstar-btn')?.addEventListener('click', () => {
       scrollToReviewsSection();
-      setTimeout(renderPanel, 900);
+      setTimeout(() => {
+        clickLowStarFilter();
+        setTimeout(renderPanel, 1000);
+      }, 600);
     });
     panel.querySelector('#cpw-rescan-btn')?.addEventListener('click', renderPanel);
     panel.querySelector('#cpw-wear-range')?.addEventListener('input', (e) => {
